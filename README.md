@@ -13,7 +13,7 @@ Laquila ──(saldo, preço, notas)──► serviço na VPS ──► Bling  (
 | --- | --- |
 | Regras de preço (markup, margem mínima, ,90, Texx/HJC ≥ sugerido) | Pronto e testado |
 | Estoque exibido (margem de segurança, teto, máximo por pedido) | Pronto e testado |
-| Shopify: token, produto (rascunho), preço, estoque, webhooks, envio com rastreio | Pronto, falta testar na sua loja |
+| Shopify: token, produto (rascunho), preço, estoque, webhooks, envio com rastreio | Pronto, falta testar na sua loja. Produto novo entra como rascunho; republicar não muda o status que você escolheu; SKU que já existe em produto seu não é tocado |
 | Bling v3: login OAuth, produto, estoque, contato, pedido de venda, gerar NF-e | Pronto, falta testar na sua conta |
 | Pedido Shopify → Bling | Pronto, falta testar |
 | Laquila, conforme a documentação oficial (/docs da API): saldo (00017), preço (00018), cadastro (00007), pedido (00002), status (00008), cancelamento (00009), XML (00003, 00012), etiqueta (00010), transportadoras (00015), limite (00004) | Pronto e testado; leituras conferidas com a API real em 03/12/2026. **Desligado** até configurar a VPS |
@@ -27,6 +27,7 @@ Tudo que depende da Laquila fica atrás de `LAQUILA_ENABLED=false`. Os pedidos p
 
 `received → bling_created → laquila_sent → laquila_invoiced → nfe_issued → xml_sent → label_sent → shipped → fulfilled`
 
+- **Nenhum pedido vai à Laquila sem a sua aprovação** (`LAQUILA_AUTO_SEND=false`): o pedido para em "Aguardando sua aprovação" até você chamar `POST /admin/pedidos/:id/aprovar`.
 - A transmissão à Laquila tem trava: o mesmo pedido **nunca** é enviado duas vezes (cada envio custa R$ 8 e debita o saldo). Se algo falhar no meio, confira no painel da Laquila e só então libere com `POST /admin/pedidos/:id/liberar-laquila`.
 - A NF-e ao consumidor é **gerada** no Bling, mas a emissão fica com você até o contador validar o fluxo fiscal.
 - Pedidos parados são reavaliados a cada 15 minutos.
@@ -77,6 +78,8 @@ docker compose run --rm app npm run cli -- bling:produto-teste     # cria 1 prod
 docker compose run --rm app npm run cli -- laquila:transportadoras
 docker compose run --rm app npm run cli -- laquila:marca TEXX
 docker compose run --rm app npm run cli -- laquila:item 1111111
+docker compose run --rm app npm run cli -- produtos:resumo        # marcas, fotos, saldo, habilitados
+docker compose run --rm app npm run cli -- produtos:habilitar TEXX "BOUTIQUE TEXX" HJC
 ```
 
 ## Desenvolvimento

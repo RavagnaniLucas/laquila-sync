@@ -41,6 +41,7 @@ describe('helpers', () => {
   });
   it('isMapBrand ignora acento e caixa', () => {
     expect(isMapBrand('hjc', ['HJC'])).toBe(true);
+    expect(isMapBrand('BOUTIQUE TEXX', ['TEXX', 'BOUTIQUE TEXX', 'HJC'])).toBe(true);
     expect(isMapBrand('TEXX HIBRIDO', ['TEXX'])).toBe(true);
     expect(isMapBrand('TEXXON', ['TEXX'])).toBe(false);
   });

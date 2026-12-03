@@ -32,6 +32,7 @@ export interface OrderRow {
   bling_nfe_id: string | null;
   laquila_order_id: string | null;
   laquila_send_lock: Date | null;
+  laquila_approved_at: Date | null;
   tracking_code: string | null;
   tracking_company: string | null;
   attempts: number;
@@ -129,6 +130,9 @@ async function step(o: OrderRow): Promise<OrderStatus | null> {
       // >>> Ponto de entrada da Laquila. Enquanto não houver token, o pedido espera aqui. <<<
       if (!config.LAQUILA_ENABLED) return hold(o, 'Aguardando integração com a Laquila (LAQUILA_ENABLED=false)');
       if (!o.customer.documento) return hold(o, 'Pedido sem CPF/CNPJ do cliente');
+      if (!config.LAQUILA_AUTO_SEND && !o.laquila_approved_at) {
+        return hold(o, 'Aguardando sua aprovação para enviar à Laquila (custa R$ 8 e debita o saldo)');
+      }
 
       // Trava para nunca transmitir duas vezes (cada pedido custa R$ 8 e debita o saldo).
       const locked = await sql`

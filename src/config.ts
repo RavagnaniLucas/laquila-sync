@@ -25,6 +25,8 @@ const schema = z.object({
   LAQUILA_CPF_CNPJ_CONSULTA: z.string().optional(),
   LAQUILA_CD_TRANSPORTADOR: z.string().optional(),
   LAQUILA_ENABLED: bool(false), // só liga quando o token chegar
+  // false: cada pedido espera sua aprovação (POST /admin/pedidos/:id/aprovar) antes de ir à Laquila (custa R$ 8).
+  LAQUILA_AUTO_SEND: bool(false),
 
   // Bling v3
   BLING_CLIENT_ID: z.string().optional(),
@@ -45,7 +47,7 @@ const schema = z.object({
   PRICE_MIN_MARGIN: z.coerce.number().default(0.25), // margem mínima sobre o preço de venda
   PRICE_FIXED_COST: z.coerce.number().default(8), // R$ 8 por pedido da Laquila
   PRICE_ENDING: z.coerce.number().default(0.9), // termina em ,90
-  MAP_BRANDS: z.string().default('TEXX,HJC'), // marcas com preço mínimo = sugerido
+  MAP_BRANDS: z.string().default('TEXX,BOUTIQUE TEXX,HJC'), // marcas com preço mínimo = sugerido
   STOCK_SAFETY: z.coerce.number().default(2), // mostra 0 quando a Laquila tem <= isso
   STOCK_MAX_SHOWN: z.coerce.number().default(50),
 

@@ -23,7 +23,7 @@ const commands: Record<string, { help: string; run: () => Promise<unknown> }> = 
       shopify.upsertProduct({
         sku: TEST_SKU, title: 'TESTE integração Laquila (não publicar)', descriptionHtml: '<p>Produto de teste da integração.</p>',
         vendor: 'TESTE', price: 99.9, quantity: 0, status: 'DRAFT',
-      }),
+      }, { isNew: true }),
   },
   'bling:depositos': { help: 'Lista depósitos para escolher o BLING_DEPOSITO_ID (leitura)', run: () => bling.listDeposits() },
   'bling:produto-teste': {
@@ -50,8 +50,37 @@ const commands: Record<string, { help: string; run: () => Promise<unknown> }> = 
   'laquila:transportadoras': { help: 'Lista códigos de transportadora (00015, leitura)', run: () => new LaquilaClient().carriers() },
   'laquila:limite': { help: 'Limite/saldo financeiro (00004, leitura; 6 por hora)', run: () => new LaquilaClient().credit() },
   'laquila:pedido': { help: 'Status de um pedido na Laquila (00008, leitura)', run: () => new LaquilaClient().order(args[0] ?? '') },
+  'produtos:resumo': {
+    help: 'Quantos produtos por marca: total, com foto, com saldo e habilitados (leitura)',
+    run: () => sql`
+      select coalesce(brand, '(sem marca)') as marca, count(*)::int as total,
+        count(*) filter (where jsonb_array_length(images) > 0)::int as com_foto,
+        count(*) filter (where coalesce(laquila_qty, 0) > 0)::int as com_saldo,
+        count(*) filter (where enabled)::int as habilitados
+      from products group by 1 order by total desc`,
+  },
+  'produtos:habilitar': {
+    help: 'Habilita para publicar as marcas informadas, ex.: produtos:habilitar TEXX "BOUTIQUE TEXX" HJC (escrita no banco do serviço)',
+    run: () => setEnabled(args, true),
+  },
+  'produtos:desabilitar': {
+    help: 'Desabilita as marcas informadas (não apaga nada na Shopify nem no Bling)',
+    run: () => setEnabled(args, false),
+  },
   'sync:agora': { help: 'Enfileira stock | price | items | publish', run: () => syncQueue.add(args[0] ?? 'stock', {}) },
 };
+
+async function setEnabled(marcas: string[], enabled: boolean) {
+  const list = marcas.map((m) => m.trim().toUpperCase()).filter(Boolean);
+  if (!list.length) throw new Error('Informe ao menos uma marca, ex.: produtos:habilitar TEXX');
+  const rows = await sql<{ brand: string; n: number }[]>`
+    update products set enabled = ${enabled}, updated_at = now()
+    where upper(brand) = any(${list}) and laquila_active
+    returning brand`;
+  const porMarca: Record<string, number> = {};
+  for (const r of rows) porMarca[r.brand] = (porMarca[r.brand] ?? 0) + 1;
+  return { [enabled ? 'habilitados' : 'desabilitados']: rows.length, porMarca };
+}
 
 async function main() {
   const c = cmd ? commands[cmd] : undefined;

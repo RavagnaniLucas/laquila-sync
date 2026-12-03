@@ -105,7 +105,8 @@ export function buildProductSetInput(p: ShopifyProductInput, locationId?: string
     vendor: p.vendor,
     productType: p.productType,
     tags: ['laquila', ...(p.tags ?? [])],
-    status: p.status ?? 'DRAFT', // entra como rascunho até você aprovar
+    // Só define o status ao criar (rascunho). Ao atualizar, mantém o que você escolheu na Shopify.
+    ...(p.status ? { status: p.status } : {}),
     productOptions: [{ name: 'Title', values: [{ name: 'Default Title' }] }],
     files: p.images?.map((url, i) => ({ originalSource: url, contentType: 'IMAGE', alt: `${p.title} ${i + 1}` })),
     variants: [
@@ -129,8 +130,29 @@ export function buildProductSetInput(p: ShopifyProductInput, locationId?: string
   };
 }
 
-/** Cria ou atualiza o produto (um SKU = um produto com uma variante). */
-export async function upsertProduct(p: ShopifyProductInput): Promise<{ productId: string; variantId: string; inventoryItemId: string }> {
+/** Procura uma variante com este SKU em qualquer produto da loja. */
+export async function findVariantBySku(sku: string): Promise<{ productId: string; handle: string; tags: string[] } | null> {
+  const data = await gql<any>(
+    `query($q: String!) { productVariants(first: 5, query: $q) { nodes { sku product { id handle tags } } } }`,
+    { q: `sku:${JSON.stringify(sku)}` },
+  );
+  const v = (data.productVariants.nodes as any[]).find((n) => n.sku === sku);
+  return v ? { productId: v.product.id, handle: v.product.handle, tags: v.product.tags ?? [] } : null;
+}
+
+export class SkuConflictError extends Error {}
+
+/**
+ * Cria ou atualiza o produto (um SKU = um produto com uma variante).
+ * Se o SKU já existe em um produto que NÃO foi criado por este serviço, não mexe nele.
+ */
+export async function upsertProduct(p: ShopifyProductInput, opts: { isNew?: boolean } = {}): Promise<{ productId: string; variantId: string; inventoryItemId: string }> {
+  if (opts.isNew) {
+    const existing = await findVariantBySku(p.sku);
+    if (existing && existing.handle !== handleForSku(p.sku)) {
+      throw new SkuConflictError(`SKU ${p.sku} já existe na Shopify no produto ${existing.handle}; não foi alterado`);
+    }
+  }
   const data = await gql<any>(PRODUCT_SET, {
     identifier: { handle: handleForSku(p.sku) },
     input: buildProductSetInput(p, config.SHOPIFY_LOCATION_ID),

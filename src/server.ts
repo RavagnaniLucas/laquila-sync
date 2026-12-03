@@ -65,12 +65,22 @@ app.register(async (admin) => {
   });
 
   admin.get('/admin/pedidos', async () =>
-    sql`select shopify_order_name, status, last_error, laquila_order_id, tracking_code, updated_at
+    sql`select shopify_order_id, shopify_order_name, status, last_error, laquila_approved_at, laquila_order_id, tracking_code, updated_at
         from orders order by created_at desc limit 100`,
   );
 
   admin.post('/admin/pedidos/:id/reprocessar', async (req) => {
     const id = decodeURIComponent((req.params as any).id);
+    await enqueueOrder(id);
+    return { ok: true };
+  });
+
+  // Aprova o envio do pedido à Laquila (necessário enquanto LAQUILA_AUTO_SEND=false).
+  admin.post('/admin/pedidos/:id/aprovar', async (req, reply) => {
+    const id = decodeURIComponent((req.params as any).id);
+    const r = await sql`update orders set laquila_approved_at = coalesce(laquila_approved_at, now()), updated_at = now()
+      where shopify_order_id = ${id} and status not in ('cancelled') returning 1`;
+    if (!r.length) return reply.code(404).send({ erro: 'Pedido não encontrado ou cancelado' });
     await enqueueOrder(id);
     return { ok: true };
   });

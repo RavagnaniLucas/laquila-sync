@@ -167,7 +167,7 @@ describe('Shopify', () => {
     expect(verifyWebhook(body, undefined)).toBe(false);
   });
   it('monta o productSet como rascunho, com SKU, custo e estoque', () => {
-    const input = buildProductSetInput({ sku: 'ABC 123', title: 'Capacete', price: 399.9, cost: 200, quantity: 4 }, 'gid://shopify/Location/1');
+    const input: any = buildProductSetInput({ sku: 'ABC 123', title: 'Capacete', price: 399.9, cost: 200, quantity: 4, status: 'DRAFT' }, 'gid://shopify/Location/1');
     expect(input.handle).toBe(handleForSku('ABC 123'));
     expect(input.handle).toBe('laquila-abc-123');
     expect(input.status).toBe('DRAFT');
@@ -176,6 +176,11 @@ describe('Shopify', () => {
       inventoryItem: { tracked: true, cost: '200.00' },
       inventoryQuantities: [{ locationId: 'gid://shopify/Location/1', name: 'available', quantity: 4 }],
     });
+  });
+
+  it('na atualização não manda status (não tira do ar um produto que você ativou)', () => {
+    const input = buildProductSetInput({ sku: 'ABC 123', title: 'Capacete', price: 399.9 });
+    expect(input).not.toHaveProperty('status');
   });
 });
 

@@ -91,6 +91,16 @@ export function syncStock(laquila = new LaquilaClient()) {
       }
     }
 
+    // Item habilitado que sumiu do saldo da Laquila: mostra 0 (só se a consulta veio com dados).
+    if (page.length) {
+      const seen = page.map((it) => it.sku);
+      const gone = await sql<{ sku: string; shopify_inventory_item_id: string | null; bling_id: string | null }[]>`
+        update products set laquila_qty = 0, updated_at = now()
+        where enabled and coalesce(shown_qty, 0) > 0 and not (sku = any(${seen}))
+        returning sku, shopify_inventory_item_id, bling_id`;
+      for (const g of gone) changed.push({ sku: g.sku, shown: 0, inventoryItemId: g.shopify_inventory_item_id, blingId: g.bling_id });
+    }
+
     const toShopify = changed.filter((c) => c.inventoryItemId).map((c) => ({ inventoryItemId: c.inventoryItemId!, quantity: c.shown }));
     if (config.SHOPIFY_ENABLED && toShopify.length) await shopify.setQuantities(toShopify);
     if (config.BLING_ENABLED) {
@@ -109,6 +119,7 @@ export function syncPrices(laquila = new LaquilaClient()) {
     let read = 0;
     let changed = 0;
     let skipped = 0;
+    let failed = 0;
     const rules = pricingRules();
     for await (const page of laquila.prices()) {
       read += page.length;
@@ -125,19 +136,25 @@ export function syncPrices(laquila = new LaquilaClient()) {
           continue;
         }
         if (row && Number(row.price) === result.price) continue;
-        await sql`update products set price = ${result.price}, compare_at = ${result.compareAt ?? null} where sku = ${it.sku}`;
+        // Envia primeiro e só grava o preço novo se der certo: se falhar, tenta de novo na próxima rodada.
+        try {
+          if (row?.enabled && config.SHOPIFY_ENABLED && row.shopify_product_id && row.shopify_variant_id) {
+            await shopify.updatePrice(row.shopify_product_id, row.shopify_variant_id, result.price, result.compareAt);
+          }
+          if (row?.enabled && config.BLING_ENABLED && row.bling_id) {
+            await bling.bling('PATCH', `/produtos/${row.bling_id}`, { preco: result.price, precoCusto: it.cost });
+          }
+        } catch (err) {
+          failed++;
+          logger.error({ sku: it.sku, err: String(err) }, 'falha ao enviar preço; tenta de novo na próxima rodada');
+          continue;
+        }
+        await sql`update products set price = ${result.price}, compare_at = ${result.compareAt ?? null},
+          synced_price_at = case when ${row?.enabled ?? false} then now() else synced_price_at end where sku = ${it.sku}`;
         changed++;
-        if (!row?.enabled) continue;
-        if (config.SHOPIFY_ENABLED && row.shopify_product_id && row.shopify_variant_id) {
-          await shopify.updatePrice(row.shopify_product_id, row.shopify_variant_id, result.price, result.compareAt);
-        }
-        if (config.BLING_ENABLED && row.bling_id) {
-          await bling.bling('PATCH', `/produtos/${row.bling_id}`, { preco: result.price, precoCusto: it.cost });
-        }
-        await sql`update products set synced_price_at = now() where sku = ${it.sku}`;
       }
     }
-    return { read, changed, skipped };
+    return { read, changed, skipped, failed };
   });
 }
 
@@ -151,7 +168,7 @@ export function publishCatalog(onlySku?: string) {
       select * from products where enabled and laquila_active and price is not null and title is not null
       ${onlySku ? sql`and sku = ${onlySku}` : sql``}`;
     let ok = 0;
-    const failed: string[] = [];
+    const failed: Array<{ sku: string; motivo: string }> = [];
     for (const p of rows) {
       try {
         const images = (p.images as string[]) ?? [];
@@ -173,13 +190,15 @@ export function publishCatalog(onlySku?: string) {
             productType: p.category ?? undefined, price: Number(p.price), compareAt: p.compare_at ? Number(p.compare_at) : undefined,
             cost: p.cost ? Number(p.cost) : undefined, barcode: p.gtin ?? undefined,
             weightKg: p.weight_kg ? Number(p.weight_kg) : undefined, images, quantity: shown,
-          });
+            // Produto novo entra como rascunho; em atualização, o status que você escolheu é mantido.
+            status: p.shopify_product_id ? undefined : 'DRAFT',
+          }, { isNew: !p.shopify_product_id });
           await sql`update products set shopify_product_id = ${ids.productId}, shopify_variant_id = ${ids.variantId},
             shopify_inventory_item_id = ${ids.inventoryItemId}, shown_qty = ${shown} where sku = ${p.sku}`;
         }
         ok++;
       } catch (err) {
-        failed.push(p.sku);
+        failed.push({ sku: p.sku, motivo: String(err instanceof Error ? err.message : err).slice(0, 300) });
         logger.error({ sku: p.sku, err: String(err) }, 'falha ao publicar produto');
       }
     }
