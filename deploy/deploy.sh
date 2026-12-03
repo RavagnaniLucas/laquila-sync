@@ -9,9 +9,10 @@ prev="$(git rev-parse HEAD)"
 url="$(grep '^PUBLIC_URL=' .env | cut -d= -f2-)"
 
 echo "Versão atual (ponto de volta): $prev"
+mkdir -p backups
 git fetch --depth 50 origin main
 git checkout --detach "$ref"
-docker compose up -d --build app worker
+docker compose up -d --build --remove-orphans
 
 for i in $(seq 1 20); do
   if curl -fsS "$url/health" >/dev/null; then
@@ -24,6 +25,6 @@ done
 
 echo "Saúde falhou. Voltando para $prev"
 git checkout --detach "$prev"
-docker compose up -d --build app worker
+docker compose up -d --build --remove-orphans
 echo "$(date -Is) $prev -> $ref FALHOU, voltou" >> .deploy-history
 exit 1
