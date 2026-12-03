@@ -33,7 +33,7 @@ async function run<T>(job: string, fn: () => Promise<T>): Promise<T> {
 /**
  * Cadastro: lê os dados do 00007 (descrição, EAN, NCM, peso, medidas da caixa) e grava no banco.
  * Não publica nada; a publicação só acontece para produtos habilitados (publishCatalog).
- * Fotos e marca não vêm da API da Laquila: ficam para preencher por outra fonte.
+ * Fotos vêm de `lista_fotos`; a marca vem do subgrupo (ds_sgrupo) ou do filtro ds_marca.
  */
 export function importItems(filter: LaquilaItemFilter = {}, laquila = new LaquilaClient()) {
   return run('items', async () => {
@@ -44,12 +44,15 @@ export function importItems(filter: LaquilaItemFilter = {}, laquila = new Laquil
       for (const it of page) {
         if (!it.active) inactive++;
         await sql`
-          insert into products (sku, title, description_html, gtin, ncm, weight_kg, raw, brand, laquila_active)
+          insert into products (sku, title, description_html, gtin, ncm, weight_kg, raw, brand, images, laquila_active)
           values (${it.sku}, ${it.title}, ${toHtml(it.description)}, ${it.gtin}, ${it.ncm},
-                  ${it.weightGrossKg ?? it.weightNetKg}, ${sql.json(it.raw as any)}, ${filter.ds_marca ?? null}, ${it.active})
+                  ${it.weightGrossKg ?? it.weightNetKg}, ${sql.json(it.raw as any)}, ${filter.ds_marca ?? it.brand},
+                  ${sql.json(it.images)}, ${it.active})
           on conflict (sku) do update set title = excluded.title, description_html = excluded.description_html,
             gtin = excluded.gtin, ncm = excluded.ncm, weight_kg = excluded.weight_kg, raw = excluded.raw,
-            brand = coalesce(excluded.brand, products.brand), laquila_active = excluded.laquila_active, updated_at = now()`;
+            brand = coalesce(excluded.brand, products.brand),
+            images = case when jsonb_array_length(excluded.images) > 0 then excluded.images else products.images end,
+            laquila_active = excluded.laquila_active, updated_at = now()`;
       }
     }
     return { read, inactive };
@@ -140,8 +143,7 @@ export function syncPrices(laquila = new LaquilaClient()) {
 
 /**
  * Publica (cria ou atualiza) os produtos habilitados no Bling e na Shopify.
- * Depende de título, fotos, NCM etc., que ainda não sabemos como obter da Laquila;
- * até lá, dá para preencher manualmente (CLI `produto:dados`) para o piloto.
+ * Título, fotos, NCM e marca vêm da importação do cadastro (00007).
  */
 export function publishCatalog(onlySku?: string) {
   return run('publish', async () => {

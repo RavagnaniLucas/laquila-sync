@@ -50,6 +50,10 @@ export interface LaquilaItem {
   heightCm: number | null;
   lengthCm: number | null;
   active: boolean;
+  /** Fotos de `lista_fotos` (links separados por vírgula). */
+  images: string[];
+  /** A API não tem campo de marca; na prática ela vem no subgrupo (ds_sgrupo), ex.: TEXX. */
+  brand: string | null;
   groups: { ggrupo: string | null; grupo: string | null; sgrupo: string | null };
   raw: Record<string, unknown>;
 }
@@ -203,7 +207,7 @@ export class LaquilaClient {
   /** 00015 — lista de transportadoras (código, CNPJ, descrição). */
   async carriers(): Promise<Array<{ code: string; cnpj: string; name: string }>> {
     const res: any = await this.call('00015', this.body('filtro', {}, false));
-    const list: any[] = res?.resultados?.transportadores ?? res?.transportadores ?? [];
+    const list: any[] = res?.resultado?.transportadores ?? res?.resultados?.transportadores ?? res?.transportadores ?? (Array.isArray(res?.resultado) ? res.resultado : []);
     return list.map((x) => {
       const t = x?.transportador ?? x;
       return { code: str(field(t, 'cd_transportador')), cnpj: str(field(t, 'cnpj_transportador')), name: str(field(t, 'descricao')) };
@@ -270,6 +274,10 @@ export function buildOrderFields(o: LaquilaOrderInput, carrier: string) {
   };
 }
 
+function metersToCm(v: number | null): number | null {
+  return v == null ? null : Math.round(v * 1000) / 10;
+}
+
 export function parseItem(it: Record<string, unknown>): LaquilaItem {
   const situacao = str(field(it, 'situacao')).toUpperCase();
   return {
@@ -281,10 +289,13 @@ export function parseItem(it: Record<string, unknown>): LaquilaItem {
     unit: nonEmpty(str(field(it, 'unidade'))),
     weightNetKg: num(field(it, 'peso_liquido')),
     weightGrossKg: num(field(it, 'peso_bruto')),
-    widthCm: num(field(it, 'largura_caixa')),
-    heightCm: num(field(it, 'altura_caixa')),
-    lengthCm: num(field(it, 'complemento_caixa')),
+    // Medidas da caixa chegam em metros (ex.: 0.54).
+    widthCm: metersToCm(num(field(it, 'largura_caixa'))),
+    heightCm: metersToCm(num(field(it, 'altura_caixa'))),
+    lengthCm: metersToCm(num(field(it, 'comprimento_caixa'))),
     active: situacao === '' || situacao === 'A' || situacao.startsWith('ATIV'),
+    images: str(field(it, 'lista_fotos')).split(',').map((u) => u.trim()).filter((u) => /^https?:\/\//i.test(u)),
+    brand: nonEmpty(str(field(it, 'ds_sgrupo')).trim()),
     groups: { ggrupo: nonEmpty(str(field(it, 'cd_ggrupo'))), grupo: nonEmpty(str(field(it, 'cd_grupo'))), sgrupo: nonEmpty(str(field(it, 'cd_sgrupo'))) },
     raw: it,
   };

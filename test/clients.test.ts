@@ -37,8 +37,9 @@ beforeAll(async () => {
         case '00007':
           return send({ resultados: { itens: [{ item: {
             cd_item: '1111111', descricao: 'CAPACETE TEXX G2 PRETO 58', cd_ean: '7890000000001', 'descrição_complem': 'Capacete fechado.\nCertificado Inmetro.',
-            unidade: 'UN', NCM: '6506.10.00', peso_liquido: '1,350', peso_bruto: '1,800', largura_caixa: '30', altura_caixa: '28',
-            complemento_caixa: '35', situacao: 'A', cd_ggrupo: '10', cd_grupo: '101', cd_sgrupo: '1011', nr_registro: '1',
+            unidade: 'UN', NCM: '6506.10.00', peso_liquido: '1,350', peso_bruto: '1,800', largura_caixa: '0.30', altura_caixa: '0.28',
+            comprimento_caixa: '0.35', situacao: 'A', ds_sgrupo: 'TEXX',
+            lista_fotos: 'https://www.laquila.com.br/imagensweb/1111111.jpg, https://www.laquila.com.br/imagensweb/1111111_1.jpg', cd_ggrupo: '10', cd_grupo: '101', cd_sgrupo: '1011', nr_registro: '1',
           } }] } });
         case '00002':
           return send({ resultado: [{ pedido: { id_pedido: '32', mensagem: 'Saldo abaixo do limite de aviso' } }] });
@@ -93,7 +94,8 @@ describe('LaquilaClient (formato de /docs)', () => {
     const item = await client().item('1111111');
     expect(item).toMatchObject({
       sku: '1111111', title: 'CAPACETE TEXX G2 PRETO 58', gtin: '7890000000001', ncm: '65061000',
-      weightNetKg: 1.35, weightGrossKg: 1.8, widthCm: 30, heightCm: 28, lengthCm: 35, active: true,
+      weightNetKg: 1.35, weightGrossKg: 1.8, widthCm: 30, heightCm: 28, lengthCm: 35, active: true, brand: 'TEXX',
+      images: ['https://www.laquila.com.br/imagensweb/1111111.jpg', 'https://www.laquila.com.br/imagensweb/1111111_1.jpg'],
     });
     expect(item?.description).toContain('Inmetro');
     expect(last('00007').body.filtro.cd_item).toBe('1111111');

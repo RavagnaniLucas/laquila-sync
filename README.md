@@ -16,8 +16,8 @@ Laquila ──(saldo, preço, notas)──► serviço na VPS ──► Bling  (
 | Shopify: token, produto (rascunho), preço, estoque, webhooks, envio com rastreio | Pronto, falta testar na sua loja |
 | Bling v3: login OAuth, produto, estoque, contato, pedido de venda, gerar NF-e | Pronto, falta testar na sua conta |
 | Pedido Shopify → Bling | Pronto, falta testar |
-| Laquila, conforme a documentação oficial (/docs da API): saldo (00017), preço (00018), cadastro (00007), pedido (00002), status (00008), cancelamento (00009), XML (00003, 00012), etiqueta (00010), transportadoras (00015), limite (00004) | Pronto e testado contra uma Laquila falsa; **desligado** até chegar o token |
-| Fotos e marca dos produtos | **A API não fornece.** A marca vem do filtro `ds_marca` na importação; fotos precisam de outra fonte |
+| Laquila, conforme a documentação oficial (/docs da API): saldo (00017), preço (00018), cadastro (00007), pedido (00002), status (00008), cancelamento (00009), XML (00003, 00012), etiqueta (00010), transportadoras (00015), limite (00004) | Pronto e testado; leituras conferidas com a API real em 03/12/2026. **Desligado** até configurar a VPS |
+| Fotos e marca dos produtos | Fotos vêm do campo `lista_fotos` do 00007 (links da Laquila). A marca vem do subgrupo (`ds_sgrupo`, ex.: TEXX) |
 
 Limites da Laquila respeitados: saldo (00017) no máximo 3 vezes por hora (agendado a cada 30 min) e limite financeiro (00004) 6 por hora. Um erro 429 não é repetido.
 
@@ -73,7 +73,7 @@ docker compose run --rm app npm run cli -- shopify:locais          # leitura
 docker compose run --rm app npm run cli -- shopify:produto-teste   # cria 1 rascunho de teste
 docker compose run --rm app npm run cli -- bling:depositos         # leitura
 docker compose run --rm app npm run cli -- bling:produto-teste     # cria 1 produto de teste
-docker compose run --rm app npm run cli -- laquila:transportadoras # quando houver token
+docker compose run --rm app npm run cli -- laquila:transportadoras
 docker compose run --rm app npm run cli -- laquila:marca TEXX
 docker compose run --rm app npm run cli -- laquila:item 1111111
 ```
