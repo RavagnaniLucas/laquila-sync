@@ -22,4 +22,17 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/id_deploy "$USER@$HOST" "cd /opt/laquila-sync && docker compose exec -T postgres pg_dump -U laquila laquila | gzip > backups/antes-da-migracao-\$(date +%F-%H%M).sql.gz && docker compose run --rm app node dist/src/lib/migrate.js"
+          # pipefail: se o backup (pg_dump) falhar, a migração NÃO roda.
+          ssh -i ~/.ssh/id_deploy "$USER@$HOST" 'bash -s' <<'REMOTO'
+          set -euo pipefail
+          cd /opt/laquila-sync
+          mkdir -p backups
+          docker compose build app
+          docker compose up -d postgres
+          for i in $(seq 1 30); do docker compose exec -T postgres pg_isready -U laquila >/dev/null 2>&1 && break; sleep 2; done
+          arquivo="backups/antes-da-migracao-$(date +%F-%H%M).sql.gz"
+          docker compose exec -T postgres pg_dump -U laquila laquila | gzip > "$arquivo"
+          gzip -t "$arquivo"
+          echo "Backup: $arquivo"
+          docker compose run --rm app node dist/src/lib/migrate.js
+          REMOTO

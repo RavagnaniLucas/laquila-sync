@@ -3,5 +3,15 @@
 	reverse_proxy app:3000
 	log {
 		output stdout
+		# Não grava a chave de admin (?chave=) nem o código do Bling nos logs.
+		format filter {
+			fields {
+				request>uri query {
+					delete chave
+					delete code
+					delete state
+				}
+			}
+		}
 	}
 }

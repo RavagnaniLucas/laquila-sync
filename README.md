@@ -43,11 +43,12 @@ Tudo que depende da Laquila fica atrás de `LAQUILA_ENABLED=false`. Os pedidos p
 
 1. Mudanças entram por pull request. O CI roda typecheck, testes e build da imagem.
 2. Seu **"Publique"** = você faz o merge na `main`.
-3. O workflow **Deploy** espera sua aprovação no ambiente `production` do GitHub e roda `deploy/deploy.sh` na VPS.
+3. O workflow **Deploy** espera sua aprovação no ambiente `production` do GitHub e roda `deploy/deploy.sh` na VPS. Ele só roda após merge (push) na `main` deste repositório, nunca por PR de fork.
+   **Crie o ambiente `production` com revisor obrigatório antes do primeiro merge**: se ele não existir, o GitHub cria um sem trava.
 4. O script guarda a versão anterior (ponto de volta), sobe a nova e confere `/health`. Se falhar, volta sozinho.
 5. Para voltar a uma versão: Actions → Deploy → Run workflow → informe o SHA anterior (fica em `.deploy-history` na VPS).
 
-O banco só muda pelo workflow **Migrar banco**, que faz um backup antes e também espera sua aprovação.
+O banco só muda pelo workflow **Migrar banco**, que sobe o Postgres se preciso, faz um backup antes (se o backup falhar, a migração não roda) e também espera sua aprovação.
 
 ## Instalação na VPS (uma vez)
 
