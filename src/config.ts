@@ -19,7 +19,8 @@ const schema = z.object({
 
   // Laquila
   LAQUILA_BASE_URL: z.string().url().default('https://api-dropshipping.laquila.com.br'),
-  LAQUILA_TOKEN: z.string().optional(),
+  LAQUILA_TOKEN: z.string().optional(), // token de usuário (vai no corpo)
+  LAQUILA_URL_TOKEN: z.string().optional(), // token da URL; se vazio, usa LAQUILA_TOKEN
   LAQUILA_CNPJ_EMPRESA: z.string().default('03902443000166'),
   LAQUILA_CPF_CNPJ_CONSULTA: z.string().optional(),
   LAQUILA_CD_TRANSPORTADOR: z.string().optional(),

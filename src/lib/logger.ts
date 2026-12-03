@@ -10,8 +10,9 @@ export const logger = pino({
   },
 });
 
-/** Esconde o token da Laquila, que vai no caminho da URL. */
+/** Esconde os tokens da Laquila, que vão no caminho da URL. */
 export function maskUrl(url: string): string {
-  const token = config.LAQUILA_TOKEN;
-  return token ? url.split(token).join('***') : url;
+  let out = url;
+  for (const t of [config.LAQUILA_URL_TOKEN, config.LAQUILA_TOKEN]) if (t) out = out.split(t).join('***');
+  return out;
 }

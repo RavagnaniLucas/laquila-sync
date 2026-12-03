@@ -75,6 +75,13 @@ describe('LaquilaClient (formato de /docs)', () => {
     expect(c.body.filtro).toMatchObject({ token: 'token-de-teste', cnpj_empresa: '03902443000166', pagina: '1', itensporpagina: '10000' });
   });
 
+  it('usa o token de URL no endereço e o token de usuário no corpo', async () => {
+    await new LaquilaClient('token-usuario', base, 'token-url').carriers();
+    const c = last('00015');
+    expect(c.url).toBe('/token-url/00015');
+    expect(c.body.filtro.token).toBe('token-usuario');
+  });
+
   it('00018: lê preço com vírgula decimal e espaço sobrando no nome do campo', async () => {
     const pages = [];
     for await (const p of client().prices()) pages.push(p);

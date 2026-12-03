@@ -91,6 +91,8 @@ export class LaquilaClient {
   constructor(
     private readonly token = config.LAQUILA_TOKEN,
     private readonly base = config.LAQUILA_BASE_URL,
+    // A Laquila usa dois tokens: um no endereço (URL) e outro no corpo (usuário).
+    private readonly urlToken = config.LAQUILA_URL_TOKEN || token,
   ) {}
 
   private ensureEnabled(): string {
@@ -124,8 +126,8 @@ export class LaquilaClient {
   }
 
   private async raw<T>(method: string, body: unknown, accept: 'json' | 'xml'): Promise<T> {
-    const token = this.ensureEnabled();
-    const url = `${this.base}/${token}/${method}`;
+    this.ensureEnabled();
+    const url = `${this.base}/${this.urlToken}/${method}`;
     const started = Date.now();
     const res = await request(url, {
       method: 'POST',
