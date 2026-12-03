@@ -20,8 +20,9 @@ jobs:
           KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # tr -d '\r': a chave colada no Windows pode vir com fim de linha CRLF, que o ssh recusa.
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
           # pipefail: se o backup (pg_dump) falhar, a migração NÃO roda.
           ssh -i ~/.ssh/id_deploy "$USER@$HOST" 'bash -s' <<'REMOTO'
           set -euo pipefail
