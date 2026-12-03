@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Preparação única da VPS (Ubuntu 22.04/24.04). Rode como root:
+# Preparação única da VPS (Ubuntu/Debian ou AlmaLinux/Rocky/RHEL). Rode como root:
 #   curl -fsSL <link raw deste arquivo> -o setup-vps.sh && bash setup-vps.sh
 # O que faz: instala Docker, cria o usuário "deploy", libera só as portas 22/80/443,
 # cria a pasta /opt/laquila-sync e gera as chaves que o GitHub vai usar.
@@ -7,12 +7,34 @@ set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then echo "Rode como root (sudo -i)"; exit 1; fi
 
-apt-get update -y
-apt-get install -y ca-certificates curl git ufw unattended-upgrades
+if command -v apt-get >/dev/null; then
+  FAMILY=debian
+  apt-get update -y
+  apt-get upgrade -y
+  apt-get install -y ca-certificates curl git ufw unattended-upgrades
+elif command -v dnf >/dev/null; then
+  FAMILY=rhel
+  dnf -y upgrade
+  dnf -y install ca-certificates curl git firewalld dnf-automatic dnf-plugins-core
+else
+  echo "Sistema não suportado (precisa de apt ou dnf)"; exit 1
+fi
 
 # Docker oficial
 if ! command -v docker >/dev/null; then
-  curl -fsSL https://get.docker.com | sh
+  if [ "$FAMILY" = rhel ]; then
+    dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
+    dnf -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  else
+    curl -fsSL https://get.docker.com | sh
+  fi
+fi
+systemctl enable --now docker
+
+# Memória de troca (swap) de 2 GB, se não houver nenhuma
+if ! swapon --show | grep -q .; then
+  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
 fi
 
 # Usuário que o GitHub Actions usa para publicar
@@ -21,13 +43,22 @@ usermod -aG docker deploy
 install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
 
 # Firewall: SSH, HTTP e HTTPS
-ufw allow OpenSSH
-ufw allow 80/tcp
-ufw allow 443/tcp
-ufw --force enable
-
-# Atualizações de segurança automáticas
-dpkg-reconfigure -f noninteractive unattended-upgrades
+if [ "$FAMILY" = rhel ]; then
+  systemctl enable --now firewalld
+  firewall-cmd --permanent --add-service=ssh
+  firewall-cmd --permanent --add-service=http
+  firewall-cmd --permanent --add-service=https
+  firewall-cmd --reload
+  # Atualizações de segurança automáticas
+  sed -i 's/^upgrade_type.*/upgrade_type = security/; s/^apply_updates.*/apply_updates = yes/' /etc/dnf/automatic.conf
+  systemctl enable --now dnf-automatic.timer
+else
+  ufw allow OpenSSH
+  ufw allow 80/tcp
+  ufw allow 443/tcp
+  ufw --force enable
+  dpkg-reconfigure -f noninteractive unattended-upgrades
+fi
 
 # 1) Chave que o GitHub Actions usa para entrar na VPS (publicar)
 if [ ! -f /home/deploy/.ssh/actions ]; then
