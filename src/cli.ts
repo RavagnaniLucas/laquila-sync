@@ -3,6 +3,8 @@ import { syncQueue, connection } from './lib/queue.js';
 import { LaquilaClient } from './clients/laquila.js';
 import * as bling from './clients/bling.js';
 import * as shopify from './clients/shopify.js';
+import { readFile } from 'node:fs/promises';
+import { parseSkuList } from './domain/sku-list.js';
 
 /**
  * Comandos de teste e operação. Uso dentro da VPS:
@@ -67,6 +69,14 @@ const commands: Record<string, { help: string; run: () => Promise<unknown> }> = 
     help: 'Desabilita as marcas informadas (não apaga nada na Shopify nem no Bling)',
     run: () => setEnabled(args, false),
   },
+  'produtos:lista:conferir': {
+    help: 'Confere uma lista de códigos, ex.: produtos:lista:conferir data/listas/verdes-2026-12.txt: quantos existem no banco, com foto, com saldo e os que faltam (leitura)',
+    run: () => checkList(args[0]),
+  },
+  'produtos:lista:habilitar': {
+    help: 'Habilita SÓ os códigos da(s) lista(s) e desabilita todo o resto, ex.: produtos:lista:habilitar data/listas/verdes-2026-12.txt (escrita no banco do serviço; não apaga nada na Shopify nem no Bling)',
+    run: () => enableOnlyLists(args),
+  },
   'sync:agora': { help: 'Enfileira stock | price | items | publish', run: () => syncQueue.add(args[0] ?? 'stock', {}) },
 };
 
@@ -80,6 +90,51 @@ async function setEnabled(marcas: string[], enabled: boolean) {
   const porMarca: Record<string, number> = {};
   for (const r of rows) porMarca[r.brand] = (porMarca[r.brand] ?? 0) + 1;
   return { [enabled ? 'habilitados' : 'desabilitados']: rows.length, porMarca };
+}
+
+async function readLists(files: string[]): Promise<string[]> {
+  if (!files.length) throw new Error('Informe o arquivo da lista, ex.: data/listas/verdes-2026-12.txt');
+  const all = new Set<string>();
+  for (const f of files) for (const sku of parseSkuList(await readFile(f, 'utf8'))) all.add(sku);
+  if (!all.size) throw new Error('A lista está vazia');
+  return [...all];
+}
+
+async function checkList(file: string | undefined) {
+  const skus = await readLists(file ? [file] : []);
+  const rows = await sql<{ sku: string; brand: string | null; com_foto: boolean; com_saldo: boolean; ativo: boolean; preco: boolean }[]>`
+    select sku, brand, jsonb_array_length(images) > 0 as com_foto, coalesce(laquila_qty, 0) > 0 as com_saldo,
+      laquila_active as ativo, price is not null as preco
+    from products where sku = any(${skus})`;
+  const found = new Set(rows.map((r) => r.sku));
+  const porMarca: Record<string, number> = {};
+  for (const r of rows) porMarca[r.brand ?? '(sem marca)'] = (porMarca[r.brand ?? '(sem marca)'] ?? 0) + 1;
+  const faltando = skus.filter((s) => !found.has(s));
+  return {
+    naLista: skus.length,
+    noBanco: rows.length,
+    ativosNaLaquila: rows.filter((r) => r.ativo).length,
+    comFoto: rows.filter((r) => r.com_foto).length,
+    comSaldo: rows.filter((r) => r.com_saldo).length,
+    comPreco: rows.filter((r) => r.preco).length,
+    porMarca,
+    faltandoNoBanco: faltando.length,
+    exemplosFaltando: faltando.slice(0, 20),
+  };
+}
+
+async function enableOnlyLists(files: string[]) {
+  const skus = await readLists(files);
+  return sql.begin(async (tx) => {
+    const on = await tx<{ sku: string }[]>`
+      update products set enabled = true, updated_at = now()
+      where sku = any(${skus}) and laquila_active and not enabled returning sku`;
+    const off = await tx<{ sku: string }[]>`
+      update products set enabled = false, updated_at = now()
+      where enabled and not (sku = any(${skus})) returning sku`;
+    const [row] = await tx<{ total: number }[]>`select count(*)::int as total from products where enabled`;
+    return { naLista: skus.length, habilitadosAgora: on.length, desabilitadosAgora: off.length, totalHabilitados: row?.total ?? 0 };
+  });
 }
 
 async function main() {
