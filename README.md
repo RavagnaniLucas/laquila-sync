@@ -80,7 +80,12 @@ docker compose run --rm app npm run cli -- laquila:marca TEXX
 docker compose run --rm app npm run cli -- laquila:item 1111111
 docker compose run --rm app npm run cli -- produtos:resumo        # marcas, fotos, saldo, habilitados
 docker compose run --rm app npm run cli -- produtos:habilitar TEXX "BOUTIQUE TEXX" HJC
+docker compose run --rm app npm run cli -- produtos:lista:conferir data/listas/verdes-2026-12.txt   # leitura
+docker compose run --rm app npm run cli -- produtos:lista:habilitar data/listas/verdes-2026-12.txt  # só os verdes
 ```
+
+As listas em `data/listas/` vêm da planilha de validação (cor da coluna A): um código de item por linha.
+`produtos:lista:habilitar` aceita mais de um arquivo (ex.: verdes + laranjas) e desabilita o que não estiver neles.
 
 ## Desenvolvimento
 
