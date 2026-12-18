@@ -62,7 +62,13 @@ O banco só muda pelo workflow **Migrar banco**, que sobe o Postgres se preciso,
 
 ## Conectar Shopify e Bling
 
-**Shopify:** crie o app em https://dev.shopify.com/dashboard (mesma organização da loja), com os escopos `read_products, write_products, read_inventory, write_inventory, read_locations, read_orders, write_orders, read_merchant_managed_fulfillment_orders, write_merchant_managed_fulfillment_orders`. Instale na loja e copie Client ID e Client secret para o `.env`.
+**Shopify (app da agência, outra organização):** no app em https://dev.shopify.com/dashboard:
+1. Na versão do app: URL do app `https://SEU_SUBDOMINIO/shopify/conectar`, URL de redirecionamento `https://SEU_SUBDOMINIO/shopify/callback`, escopos `read_products, write_products, read_inventory, write_inventory, read_locations, read_orders, write_orders, read_merchant_managed_fulfillment_orders, write_merchant_managed_fulfillment_orders`. Lance a versão.
+2. Em Configurações → Lista de permissões de IP: coloque só o IP da VPS e ative (obrigatório para instalar em loja de outra organização).
+3. Distribuição personalizada para a loja e instale pelo link de instalação.
+4. No `.env`: `SHOPIFY_SHOP`, `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET`, `SHOPIFY_AUTH_MODE=authorization_code`, `SHOPIFY_ENABLED=true`. Abra `https://SEU_SUBDOMINIO/shopify/conectar?chave=SEU_ADMIN_TOKEN` e aprove. O token expira em 1 h e se renova sozinho; o refresh token vale 90 dias sem uso.
+
+Se o app for criado na mesma organização da loja, use `SHOPIFY_AUTH_MODE=client_credentials` e pule o passo 4 do link.
 
 **Bling:** crie o aplicativo na área do integrador do Bling com o link de redirecionamento `https://SEU_SUBDOMINIO/bling/callback`. Copie Client ID e Client secret para o `.env`, ligue `BLING_ENABLED=true` e abra `https://SEU_SUBDOMINIO/bling/conectar?chave=SEU_ADMIN_TOKEN` para autorizar.
 
