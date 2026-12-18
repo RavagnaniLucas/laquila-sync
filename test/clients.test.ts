@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LaquilaClient, extractItems, extractOrderId, field, num } from '../src/clients/laquila.js';
 import { buildProductSetInput, handleForSku, verifyWebhook } from '../src/clients/shopify.js';
 import { toBlingProduct } from '../src/clients/bling.js';
+import { isValidShopDomain, missingScopes, normalizeShop, SHOPIFY_SCOPES, verifyQueryHmac } from '../src/clients/shopify-auth.js';
 import { extractNumber, findDocument } from '../src/jobs/orders.js';
 
 // Servidor falso da Laquila, no formato da documentação oficial (/docs).
@@ -198,5 +199,40 @@ describe('Bling e pedidos', () => {
   it('extrai o número do endereço', () => {
     expect(extractNumber('Rua das Flores, 123')).toBe('123');
     expect(extractNumber('Rua sem número')).toBe('S/N');
+  });
+});
+
+describe('Shopify: login por autorização', () => {
+  // Exemplo oficial da documentação da Shopify (segredo "hush").
+  const query = {
+    code: '0907a61c0c8d55e99db179b68161bc00',
+    hmac: '700e2dadb827fcc8609e9d5ce208b2e9cdaab9df07390d2cbca10d7c328fc4bf',
+    shop: 'some-shop.myshopify.com',
+    state: '0.6784241404160823',
+    timestamp: '1337178173',
+  };
+
+  it('aceita a assinatura correta da Shopify', () => {
+    expect(verifyQueryHmac(query, 'hush')).toBe(true);
+  });
+
+  it('recusa assinatura alterada, parâmetro trocado ou sem segredo', () => {
+    expect(verifyQueryHmac({ ...query, shop: 'outra.myshopify.com' }, 'hush')).toBe(false);
+    expect(verifyQueryHmac({ ...query, hmac: '0'.repeat(64) }, 'hush')).toBe(false);
+    expect(verifyQueryHmac({ ...query, hmac: undefined }, 'hush')).toBe(false);
+    expect(verifyQueryHmac(query, undefined)).toBe(false);
+  });
+
+  it('confere o domínio da loja', () => {
+    expect(normalizeShop('minhaloja')).toBe('minhaloja.myshopify.com');
+    expect(isValidShopDomain('minha-loja.myshopify.com')).toBe(true);
+    expect(isValidShopDomain('evil.com/minha.myshopify.com')).toBe(false);
+    expect(isValidShopDomain('minha.myshopify.com.evil.com')).toBe(false);
+  });
+
+  it('aponta os escopos que a loja não aprovou (write inclui read)', () => {
+    expect(missingScopes(SHOPIFY_SCOPES.join(','))).toEqual([]);
+    expect(missingScopes('write_products,write_inventory,read_locations,write_orders,write_merchant_managed_fulfillment_orders')).toEqual([]);
+    expect(missingScopes('write_products')).toContain('read_locations');
   });
 });

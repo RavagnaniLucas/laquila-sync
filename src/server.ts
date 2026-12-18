@@ -6,6 +6,14 @@ import { logger } from './lib/logger.js';
 import { enqueueOrder, syncQueue } from './lib/queue.js';
 import { blingAuthorizeUrl, consumeState, exchangeBlingCode } from './clients/bling.js';
 import { verifyWebhook } from './clients/shopify.js';
+import {
+  consumeShopifyState,
+  exchangeShopifyCode,
+  isValidShopDomain,
+  normalizeShop,
+  shopifyAuthorizeUrl,
+  verifyQueryHmac,
+} from './clients/shopify-auth.js';
 import { LaquilaClient } from './clients/laquila.js';
 import { cancelOrder, ingestShopifyOrder } from './jobs/orders.js';
 
@@ -30,6 +38,32 @@ app.get('/bling/callback', async (req, reply) => {
   if (!code || !state || !consumeState(state)) return reply.code(400).send('Link expirado. Comece de novo em /bling/conectar');
   await exchangeBlingCode(code);
   return reply.type('text/html').send('<h2>Bling conectado.</h2><p>Pode fechar esta aba.</p>');
+});
+
+// ---------- Shopify: conexão por autorização (feita uma vez, no navegador) ----------
+// Este é o "URL do app" no Dev Dashboard. Aceita o link assinado que a Shopify abre depois
+// da instalação (hmac) ou o seu link com ?chave=ADMIN_TOKEN para reconectar.
+app.get('/shopify/conectar', async (req, reply) => {
+  const q = req.query as Record<string, unknown>;
+  const shop = normalizeShop(config.SHOPIFY_SHOP);
+  const fromShopify = typeof q.hmac === 'string' && q.shop === shop && verifyQueryHmac(q);
+  if (!fromShopify && !isAdmin(q as any)) return reply.code(401).send('Use /shopify/conectar?chave=<ADMIN_TOKEN>');
+  return reply.redirect(shopifyAuthorizeUrl(shop));
+});
+
+app.get('/shopify/callback', async (req, reply) => {
+  const q = req.query as Record<string, unknown>;
+  const shop = String(q.shop ?? '');
+  const expected = normalizeShop(config.SHOPIFY_SHOP);
+  if (!isValidShopDomain(shop) || shop !== expected) return reply.code(400).send('Loja diferente da configurada em SHOPIFY_SHOP');
+  if (!verifyQueryHmac(q)) return reply.code(400).send('Assinatura inválida');
+  if (typeof q.state !== 'string' || !consumeShopifyState(q.state)) {
+    return reply.code(400).send('Link expirado. Comece de novo em /shopify/conectar');
+  }
+  if (typeof q.code !== 'string') return reply.code(400).send('Sem código de autorização');
+  const { missing } = await exchangeShopifyCode(shop, q.code);
+  const aviso = missing.length ? `<p>Atenção: faltam as permissões ${missing.join(', ')}. Ajuste no app e conecte de novo.</p>` : '';
+  return reply.type('text/html').send(`<h2>Shopify conectada.</h2>${aviso}<p>Pode fechar esta aba.</p>`);
 });
 
 // ---------- Shopify: webhooks ----------

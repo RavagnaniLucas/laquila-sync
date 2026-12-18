@@ -3,11 +3,13 @@ import { request } from 'undici';
 import { config } from '../config.js';
 import { logger } from '../lib/logger.js';
 import { HttpError, isTransient, withRetry } from '../lib/rate-limit.js';
+import { expireStoredToken, storedAccessToken } from './shopify-auth.js';
 
 /**
- * Cliente da Admin GraphQL API da Shopify.
- * Autenticação: app criado no Dev Dashboard, na mesma organização da loja, já instalado,
- * usando o client credentials grant. O token dura 24 h e não tem refresh: pedimos outro.
+ * Cliente da Admin GraphQL API da Shopify. Dois jeitos de autenticar (SHOPIFY_AUTH_MODE):
+ * - authorization_code (padrão): app de outra organização (ex.: da agência) instalado na loja.
+ *   Conecta uma vez em /shopify/conectar; o par de tokens fica no banco e se renova sozinho.
+ * - client_credentials: app criado na mesma organização da loja. Token de 24 h, sem refresh.
  */
 
 let cached: { token: string; expiresAt: number } | null = null;
@@ -19,6 +21,7 @@ function shopDomain(): string {
 }
 
 async function accessToken(): Promise<string> {
+  if (config.SHOPIFY_AUTH_MODE === 'authorization_code') return storedAccessToken(shopDomain());
   if (cached && cached.expiresAt - Date.now() > 60_000) return cached.token;
   const res = await request(`https://${shopDomain()}/admin/oauth/access_token`, {
     method: 'POST',
@@ -47,7 +50,10 @@ export async function gql<T = any>(query: string, variables: Record<string, unkn
         body: JSON.stringify({ query, variables }),
       });
       const json = (await res.body.json()) as { data?: T; errors?: Array<{ message: string; extensions?: { code?: string } }>; extensions?: any };
-      if (res.statusCode === 401) cached = null;
+      if (res.statusCode === 401) {
+        cached = null;
+        if (config.SHOPIFY_AUTH_MODE === 'authorization_code') await expireStoredToken();
+      }
       if (res.statusCode >= 400) throw new HttpError(`Shopify HTTP ${res.statusCode}`, res.statusCode, json);
       if (json.errors?.length) {
         const throttled = json.errors.some((e) => e.extensions?.code === 'THROTTLED');

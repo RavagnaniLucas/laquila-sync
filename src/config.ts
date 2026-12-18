@@ -34,7 +34,10 @@ const schema = z.object({
   BLING_DEPOSITO_ID: z.coerce.number().optional(),
   BLING_ENABLED: bool(false),
 
-  // Shopify (app do Dev Dashboard, client credentials)
+  // Shopify (app do Dev Dashboard)
+  // authorization_code: app de outra organização (da agência), conectado em /shopify/conectar.
+  // client_credentials: app criado na mesma organização da loja.
+  SHOPIFY_AUTH_MODE: z.enum(['authorization_code', 'client_credentials']).default('authorization_code'),
   SHOPIFY_SHOP: z.string().optional(), // loja.myshopify.com
   SHOPIFY_CLIENT_ID: z.string().optional(),
   SHOPIFY_CLIENT_SECRET: z.string().optional(),
